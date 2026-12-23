@@ -1,5 +1,5 @@
 """
-Dynagram Vivid — Persistent Hot-Swappable `.dgram` Knowledge Cartridge Engine
+Dynagram — Persistent Hot-Swappable `.dgram` Knowledge Cartridge Engine
 ==============================================================================
 A single self-contained SQLite + FTS5 + float16 dense-vector `.dgram` file:
   - Holds 10 to 100,000+ source-attributed, optionally dated passages + formal rules
@@ -412,7 +412,7 @@ class Dgram:
                     fp_out = engine.ask(p_claim, reader_lines, pre_selected=(kept_local, rr_map, ret_meta))
                     if fp_out["answer"] == "No" and fp_out["oppose"]:
                         return {
-                            "answer": "No", "route": "dgram_vivid",
+                            "answer": "No", "route": "dgram",
                             "reason": f"false_premise_refuted|{fp_out['reason']}",
                             "normalized_claim": p_claim,
                             "support_citations": [],
@@ -493,7 +493,7 @@ class Dgram:
                         if out2["answer"] in ("Yes", "No"):
                             return {
                                 "answer": out2["answer"],
-                                "route": "dgram_vivid_bridge2hop",
+                                "route": "dgram_bridge2hop",
                                 "reason": f"bridge_hop({','.join(bridge_terms[:2])})|{out2['reason']}",
                                 "normalized_claim": claim,
                                 "support_citations": [make_cite(i, merged_rows, merged_scores) for i in out2["support"]],
@@ -508,7 +508,7 @@ class Dgram:
 
         return {
             "answer": out["answer"],
-            "route": "dgram_vivid",
+            "route": "dgram",
             "reason": f"{out['reason']}|{qinfo['query_note']}" if qinfo["query_note"] != "declarative" else out["reason"],
             "normalized_claim": claim,
             "support_citations": [make_cite(i) for i in out["support"]],

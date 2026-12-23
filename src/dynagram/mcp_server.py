@@ -1,6 +1,6 @@
 """
-Dynagram Vivid — Zero-Dependency Standard MCP Server (JSON-RPC 2.0 over stdio)
-==============================================================================
+Dynagram — Zero-Dependency Standard MCP Server (JSON-RPC 2.0 over stdio)
+========================================================================
 Lets any MCP-compatible host (Antigravity, Claude Desktop, Cursor, Windsurf)
 mount a `.dgram` cartridge directly via:
     {
@@ -25,7 +25,7 @@ import sys
 
 from . import __version__
 from .dgram import Dgram
-from .engine import VividEngine
+from .engine import DynagramEngine
 
 MCP_TOOLS = [
     {
@@ -86,8 +86,8 @@ MCP_TOOLS = [
 class DgramMCPHandler:
     """Testable JSON-RPC 2.0 MCP handler for a `.dgram` cartridge."""
 
-    def __init__(self, cartridge_path: str | Path, engine: VividEngine | None = None, arm: str = "fast", threads: int = 4, model_dir: str | None = None):
-        self.engine = engine if engine is not None else VividEngine(arm=arm, intra_threads=threads, model_dir=model_dir)
+    def __init__(self, cartridge_path: str | Path, engine: DynagramEngine | None = None, arm: str = "fast", threads: int = 4, model_dir: str | None = None):
+        self.engine = engine if engine is not None else DynagramEngine(arm=arm, intra_threads=threads, model_dir=model_dir)
         self.cart = Dgram(cartridge_path, read_only=False)
         self.cart._ensure_vectors()
 
@@ -106,7 +106,7 @@ class DgramMCPHandler:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "dynagram-vivid", "version": __version__},
+                    "serverInfo": {"name": "dynagram", "version": __version__},
                 },
             }
 

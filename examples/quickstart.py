@@ -1,15 +1,15 @@
-"""Quickstart demo for Dynagram Vivid (.dgram) cartridges.
+"""Quickstart demo for Dynagram (.dgram) cartridges.
 
 Run from the repository root:
     python examples/quickstart.py
 """
 from pathlib import Path
-from dynagram import Dgram, VividEngine
+from dynagram import Dgram, DynagramEngine
 
 ROOT = Path(__file__).resolve().parent
 CARTRIDGE = ROOT / "demo.dgram"
 
-engine = VividEngine("fast")
+engine = DynagramEngine("fast")
 kb = Dgram.build(ROOT / "sample_policy.md", CARTRIDGE, engine=engine, name="Demo Policy")
 
 queries = [

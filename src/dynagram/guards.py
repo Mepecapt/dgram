@@ -1,7 +1,7 @@
 """
-Dynagram Vivid — Unified Symbolic, Grounding, Scope, Revision & Precision Guards
+Dynagram — Unified Symbolic, Grounding, Scope, Revision & Precision Guards
 =================================================================================
-Self-contained consolidation of V5.1–V5.4 Vivid verification guards:
+Self-contained verification guards:
   - Strict symbolic LogicCartridge (48/48 deductive rules)
   - Subject/person, alias, and record/scope identity isolation
   - Parametric-memory grounding guard (years, places, competing agent persons)

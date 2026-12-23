@@ -1,5 +1,5 @@
 """
-Dynagram Vivid — Universal Document Loader & Messy-Data Ingestion Preprocessor
+Dynagram — Universal Document Loader & Messy-Data Ingestion Preprocessor
 ===============================================================================
 Loads real files and folders (.txt, .md, .csv, .json, .jsonl, .html, .ini,
 .env, .yaml, .pdf) into clean, context-bound passages for `.dgram` cartridges:
@@ -351,7 +351,7 @@ def load_file(path: Path | str) -> list[dict]:
         try:
             from pypdf import PdfReader
         except ImportError as e:
-            raise ImportError("PDF ingestion requires `pip install pypdf` (or `pip install dynagram-vivid[pdf]`).") from e
+            raise ImportError("PDF ingestion requires `pip install pypdf` (or `pip install dynagram[pdf]`).") from e
         reader = PdfReader(str(p))
         items = []
         for idx, page in enumerate(reader.pages, 1):

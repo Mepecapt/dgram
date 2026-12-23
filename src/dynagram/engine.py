@@ -1,9 +1,10 @@
 """
-Dynagram Vivid — Core 4-Way Claim Verification Engine (VividEngine)
-====================================================================
+Dynagram — Core 4-Way Claim Verification Engine (DynagramEngine)
+================================================================
 Runs offline on CPU via ONNX Runtime:
-  - `vivid_fast`     (default): DeBERTa-v3-base FP32 + MiniLM retriever (~1.2 GB RAM)
-  - `vivid_flagship`          : DeBERTa-v3-large FP32 + MiniLM retriever (~2.4 GB RAM)
+  - `fast`     (default): DeBERTa-v3-base FP32 + MiniLM retriever (~1.2 GB RAM)
+  - `flagship`          : DeBERTa-v3-large FP32 + MiniLM retriever (~2.4 GB RAM)
+  - `dual`              : Selective Base -> Large escalation (~3.1 GB RAM)
 """
 from pathlib import Path
 import time
@@ -37,9 +38,9 @@ from .guards import (
 )
 from .numeric import check_single_line_numeric_stance, check_multihop_numeric_stance
 
-VIVID_CONFIGS = {
-    "vivid_fast": {
-        "model": "vivid_fast",
+ENGINE_CONFIGS = {
+    "fast": {
+        "model": "fast",
         "te": 0.50,
         "tc_multi": 0.50,
         "tc_single": 0.38,
@@ -63,8 +64,8 @@ VIVID_CONFIGS = {
         "joint_e_thr": 0.65,
         "joint_c_thr": 0.72,
     },
-    "vivid_flagship": {
-        "model": "vivid_flagship",
+    "flagship": {
+        "model": "flagship",
         "te": 0.50,
         "tc_multi": 0.50,
         "tc_single": 0.38,
@@ -91,36 +92,36 @@ VIVID_CONFIGS = {
 }
 
 _ARM_ALIASES = {
-    "fast": "vivid_fast", "v54_fast": "vivid_fast", "v55_fast": "vivid_fast",
-    "flagship": "vivid_flagship", "v54_flagship": "vivid_flagship", "v55_flagship": "vivid_flagship",
-    "dual": "vivid_dual", "v55_dual": "vivid_dual",
+    "fast": "fast", "base": "fast",
+    "flagship": "flagship", "large": "flagship",
+    "dual": "dual",
 }
 
 
-class VividEngine:
+class DynagramEngine:
     """Offline CPU 4-way verification engine (Yes / No / Both / Unknown). Supports 'fast', 'flagship', and 'dual'."""
 
-    def __init__(self, arm: str = "vivid_fast", intra_threads: int = 4, model_dir: Path | str | None = None):
+    def __init__(self, arm: str = "fast", intra_threads: int = 4, model_dir: Path | str | None = None):
         arm = _ARM_ALIASES.get(arm, arm)
-        if arm == "vivid_dual":
-            self.arm = "vivid_dual"
+        if arm == "dual":
+            self.arm = "dual"
             self._intra_threads = intra_threads
             self._model_dir = model_dir
             self.retriever = HybridAntiRotRetriever(intra_threads=intra_threads, model_dir=model_dir)
-            self.fast_eng = VividEngine.__new__(VividEngine)
-            self.fast_eng.arm = "vivid_fast"
-            self.fast_eng.cfg = VIVID_CONFIGS["vivid_fast"]
-            self.fast_eng.nli = OnnxNLI("vivid_fast", intra_threads=intra_threads, model_dir=model_dir, low_memory=True)
+            self.fast_eng = DynagramEngine.__new__(DynagramEngine)
+            self.fast_eng.arm = "fast"
+            self.fast_eng.cfg = ENGINE_CONFIGS["fast"]
+            self.fast_eng.nli = OnnxNLI("fast", intra_threads=intra_threads, model_dir=model_dir, low_memory=True)
             self.fast_eng.retriever = self.retriever
             self.large_eng = None
             self.nli = self.fast_eng.nli
-            self.cfg = VIVID_CONFIGS["vivid_fast"]
+            self.cfg = ENGINE_CONFIGS["fast"]
             return
 
-        if arm not in VIVID_CONFIGS:
-            raise ValueError(f"Unknown Vivid arm: {arm!r}. Choose 'fast', 'flagship', or 'dual'.")
+        if arm not in ENGINE_CONFIGS:
+            raise ValueError(f"Unknown Dynagram arm: {arm!r}. Choose 'fast', 'flagship', or 'dual'.")
         self.arm = arm
-        self.cfg = VIVID_CONFIGS[arm]
+        self.cfg = ENGINE_CONFIGS[arm]
         # Load NLI first to avoid virtual memory fragmentation on Windows
         self.nli = OnnxNLI(self.cfg["model"], intra_threads=intra_threads, model_dir=model_dir)
         self.retriever = HybridAntiRotRetriever(intra_threads=intra_threads, model_dir=model_dir)
@@ -140,18 +141,18 @@ class VividEngine:
 
     def _ensure_dual_fast(self):
         if self.fast_eng.nli is None:
-            self.fast_eng.nli = OnnxNLI("vivid_fast", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
+            self.fast_eng.nli = OnnxNLI("fast", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
             self.nli = self.fast_eng.nli
 
     def _ensure_dual_large(self):
         if self.large_eng is not None and self.large_eng.nli is not None:
             return True
-        le = VividEngine.__new__(VividEngine)
-        le.arm = "vivid_flagship"
-        le.cfg = VIVID_CONFIGS["vivid_flagship"]
+        le = DynagramEngine.__new__(DynagramEngine)
+        le.arm = "flagship"
+        le.cfg = ENGINE_CONFIGS["flagship"]
         le.retriever = self.retriever
         try:
-            le.nli = OnnxNLI("vivid_flagship", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
+            le.nli = OnnxNLI("flagship", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
             self.large_eng = le
             return True
         except Exception:
@@ -161,7 +162,7 @@ class VividEngine:
             self.nli = None
             gc.collect()
             try:
-                le.nli = OnnxNLI("vivid_flagship", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
+                le.nli = OnnxNLI("flagship", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
                 self.large_eng = le
                 return True
             except Exception:
@@ -169,19 +170,19 @@ class VividEngine:
                 return False
 
     def ask(self, claim: str, lines: list[str], doc_embs=None, pre_selected=None) -> dict:
-        if self.arm == "vivid_dual":
+        if self.arm == "dual":
             t0 = time.perf_counter()
             self._ensure_dual_fast()
             fast_out = self.fast_eng.ask(claim, lines, doc_embs=doc_embs, pre_selected=pre_selected)
             if fast_out["answer"] == "Both" or fast_out["route"] == "strict_logic":
-                fast_out["route"] = f"vivid_dual:fast({fast_out['route']})"
+                fast_out["route"] = f"dual:fast({fast_out['route']})"
                 return fast_out
             if not self._ensure_dual_large():
-                fast_out["route"] = "vivid_dual:fast_low_ram_fallback"
+                fast_out["route"] = "dual:fast_low_ram_fallback"
                 fast_out["total_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
                 return fast_out
             large_out = self.large_eng.ask(claim, lines, doc_embs=doc_embs, pre_selected=pre_selected)
-            large_out["route"] = "vivid_dual:escalated"
+            large_out["route"] = "dual:escalated"
             large_out["total_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
             return large_out
 
@@ -211,7 +212,7 @@ class VividEngine:
 
         if not kept:
             return {
-                "answer": "Unknown", "route": "vivid_engine", "retrieved": [],
+                "answer": "Unknown", "route": "dynagram_engine", "retrieved": [],
                 "support": [], "oppose": [], "reason": "no_relevant_evidence",
                 "tri_calls": 0, "micro_calls": 0, "retrieval": ret_meta,
                 "total_ms": round((time.perf_counter() - t0) * 1000.0, 2),
@@ -227,7 +228,7 @@ class VividEngine:
         ]
         if not rel:
             return {
-                "answer": "Unknown", "route": "vivid_engine", "retrieved": [],
+                "answer": "Unknown", "route": "dynagram_engine", "retrieved": [],
                 "support": [], "oppose": [], "reason": "filtered_by_scope",
                 "tri_calls": 0, "micro_calls": 0, "retrieval": ret_meta,
                 "total_ms": round((time.perf_counter() - t0) * 1000.0, 2),
@@ -424,7 +425,7 @@ class VividEngine:
         ans = "Both" if (sup and opp) else "Yes" if sup else "No" if opp else "Unknown"
         return {
             "answer": ans,
-            "route": "vivid_engine",
+            "route": "dynagram_engine",
             "retrieved": rel,
             "support": sorted(sup),
             "oppose": sorted(opp),

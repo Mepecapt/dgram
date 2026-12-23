@@ -1,6 +1,6 @@
 """
-Dynagram Vivid — Local REST API & Interactive `.dgram` Web Console
-==================================================================
+Dynagram — Local REST API & Interactive `.dgram` Web Console
+============================================================
 Endpoints:
   GET  /            Interactive browser console for testing claims, auditing & hot-swapping
   GET  /v1/health   Server health & loaded engine arm
@@ -19,10 +19,10 @@ import time
 
 from . import __version__
 from .dgram import Dgram
-from .engine import VividEngine
+from .engine import DynagramEngine
 
 WEB_UI_HTML = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Dynagram Vivid (.dgram) Console</title>
+<html lang="en"><head><meta charset="utf-8"><title>Dynagram (.dgram) Console</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; max-width: 960px; margin: 24px auto; padding: 0 16px; }
   h1 { margin: 0 0 6px; font-size: 1.5rem; } .sub { color: #8b949e; margin-bottom: 18px; font-size: 0.92rem; }
@@ -38,7 +38,7 @@ WEB_UI_HTML = """<!doctype html>
   .cite { border-left: 3px solid #2ea043; padding-left: 10px; margin: 6px 0; font-size: 0.9rem; }
   .cite.opp { border-left-color: #f85149; }
 </style></head><body>
-  <h1>Dynagram Vivid &mdash; <code>.dgram</code> Cartridge Console</h1>
+  <h1>Dynagram &mdash; <code>.dgram</code> Cartridge Console</h1>
   <div class="sub">Local CPU verification &bull; Zero context rot &bull; Hot-swappable <code>.dgram</code> cartridges</div>
   <div class="card row">
     <label>Active Cartridge:</label>
@@ -105,10 +105,10 @@ refresh();
 
 
 class DgramService:
-    def __init__(self, target: str | Path, arm: str = "fast", threads: int = 4, model_dir: str | None = None, engine: VividEngine | None = None):
+    def __init__(self, target: str | Path, arm: str = "fast", threads: int = 4, model_dir: str | None = None, engine: DynagramEngine | None = None):
         self.lock = threading.Lock()
         self.target = Path(target).resolve()
-        self.engine = engine if engine is not None else VividEngine(arm=arm, intra_threads=threads, model_dir=model_dir)
+        self.engine = engine if engine is not None else DynagramEngine(arm=arm, intra_threads=threads, model_dir=model_dir)
         self.cart: Dgram | None = None
         self.active_name = ""
         cands = self.discover()

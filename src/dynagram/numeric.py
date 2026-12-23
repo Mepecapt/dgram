@@ -1,5 +1,5 @@
 """
-Dynagram V5.5 (Vivid Line) — Deterministic Numeric, Range & Date-Month Inequality Verifier
+Dynagram — Deterministic Numeric, Range & Date-Month Inequality Verifier
 ===========================================================================================
 Zero-model-cost symbolic checks for exact mathematical/calendar inequalities that
 small 184M–435M NLI encoders reliably misjudge:

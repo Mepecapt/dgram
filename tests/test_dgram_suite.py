@@ -1,5 +1,5 @@
 """
-End-to-End Automated Test Suite for `dynagram-vivid` (.dgram Package)
+End-to-End Automated Test Suite for `dynagram` (.dgram Package)
 =====================================================================
 Exercises every public interface with real ONNX inference (zero mocks):
   1. Multi-format folder ingestion (.md, .csv, .json, .ini, .env, .html, .txt) -> .dgram
@@ -23,7 +23,7 @@ PKG_SRC = Path(__file__).resolve().parents[1] / "src"
 if str(PKG_SRC) not in sys.path:
     sys.path.insert(0, str(PKG_SRC))
 
-from dynagram import Dgram, VividEngine, __version__
+from dynagram import Dgram, DynagramEngine, __version__
 from dynagram.cli import main as cli_main
 from dynagram.server import DgramService, make_http_server
 from dynagram.mcp_server import DgramMCPHandler
@@ -32,7 +32,7 @@ from dynagram.mcp_server import DgramMCPHandler
 class TestDynagramPackage(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.engine = VividEngine("fast", intra_threads=4)
+        cls.engine = DynagramEngine("fast", intra_threads=4)
         cls.td = tempfile.TemporaryDirectory()
         cls.tmp = Path(cls.td.name)
 
@@ -146,7 +146,7 @@ class TestDynagramPackage(unittest.TestCase):
         with Dgram.build(items, mh_path, engine=self.engine) as mh:
             res = mh.ask(self.engine, "Project Helios-9 uses a material with a melting point of 610 degrees Celsius.")
             self.assertEqual(res["answer"], "Yes", f"Expected 2-hop Yes, got {res}")
-            self.assertIn(res["route"], ("dgram_vivid", "dgram_vivid_bridge2hop"))
+            self.assertIn(res["route"], ("dgram", "dgram_bridge2hop"))
 
     def test_05_audit_and_diff(self):
         rep = self.cart.audit(self.engine)
@@ -199,7 +199,7 @@ class TestDynagramPackage(unittest.TestCase):
         mcp = DgramMCPHandler(self.dgram_path, engine=self.engine)
         try:
             init_r = mcp.handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-            self.assertEqual(init_r["result"]["serverInfo"]["name"], "dynagram-vivid")
+            self.assertEqual(init_r["result"]["serverInfo"]["name"], "dynagram")
             tools_r = mcp.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
             names = {t["name"] for t in tools_r["result"]["tools"]}
             self.assertTrue({"dgram_ask", "dgram_search", "dgram_info", "dgram_audit", "dgram_add_fact"} <= names)

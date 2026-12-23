@@ -1,5 +1,5 @@
 """
-Dynagram Vivid — Zero-Context-Rot Hybrid Retrieval Funnel
+Dynagram — Zero-Context-Rot Hybrid Retrieval Funnel
 =========================================================
 BM25 + dense.onnx (all-MiniLM-L6-v2) + RRF + cross.onnx (ms-marco-MiniLM-L-6-v2).
 Position-invariant retrieval ensuring O(1) bounded evidence reaches NLI whether

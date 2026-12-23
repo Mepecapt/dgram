@@ -1,16 +1,16 @@
 """
-Dynagram Vivid — Local, Zero-Context-Rot `.dgram` Knowledge Cartridges
-======================================================================
+Dynagram — Local, Zero-Context-Rot `.dgram` Knowledge Cartridges
+================================================================
 Quickstart:
-    from dynagram import Dgram, VividEngine
+    from dynagram import Dgram, DynagramEngine
 
-    engine = VividEngine("fast")
+    engine = DynagramEngine("fast")
     kb = Dgram.build("./docs", "company.dgram", engine=engine)
     res = kb.ask(engine, "Can I prescribe Velorixin-4 for pediatric migraine?")
     print(res["answer"], res["support_citations"])
 """
 from .dgram import Dgram, DGRAM_EXT
-from .engine import VividEngine
+from .engine import DynagramEngine
 from .ingest import load_file, load_path, preprocess_batch
 from .query import route_query
 
@@ -19,7 +19,7 @@ __all__ = [
     "__version__",
     "DGRAM_EXT",
     "Dgram",
-    "VividEngine",
+    "DynagramEngine",
     "load_file",
     "load_path",
     "preprocess_batch",
@@ -28,14 +28,14 @@ __all__ = [
     "ask",
 ]
 
-_DEFAULT_ENGINE: VividEngine | None = None
+_DEFAULT_ENGINE: DynagramEngine | None = None
 
 
-def _get_engine(arm: str = "fast") -> VividEngine:
+def _get_engine(arm: str = "fast") -> DynagramEngine:
     global _DEFAULT_ENGINE
-    norm = "vivid_dual" if "dual" in arm else ("vivid_flagship" if "flagship" in arm else "vivid_fast")
+    norm = "dual" if "dual" in arm else ("flagship" if "flagship" in arm else "fast")
     if _DEFAULT_ENGINE is None or _DEFAULT_ENGINE.arm != norm:
-        _DEFAULT_ENGINE = VividEngine(arm=norm)
+        _DEFAULT_ENGINE = DynagramEngine(arm=norm)
     return _DEFAULT_ENGINE
 
 

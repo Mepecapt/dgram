@@ -1,6 +1,6 @@
 """
-Dynagram Vivid — ONNX Model Registry, Cache Discovery & FP32 NLI Inference
-==========================================================================
+Dynagram — ONNX Model Registry, Cache Discovery & FP32 NLI Inference
+====================================================================
 Discovers pre-cached local models automatically (via $DYNAGRAM_MODEL_DIR,
 repo `work/` layout, or `~/.cache/dynagram/models`) and auto-downloads missing
 public ONNX artifacts from HuggingFace with SHA-256 manifest verification.
@@ -33,7 +33,7 @@ import numpy as np
 import onnxruntime as ort
 
 NLI_REGISTRY = {
-    "vivid_fast": {
+    "fast": {
         "legacy_key": "deberta_base_mfa_fp32",
         "repo": "lquint/DeBERTa-v3-base-mnli-fever-anli-onnx",
         "files": {
@@ -43,7 +43,7 @@ NLI_REGISTRY = {
         },
         "zero_vitaminc_overlap": True,
     },
-    "vivid_flagship": {
+    "flagship": {
         "legacy_key": "deberta_large_mfa_fp32",
         "repo": "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli",
         "files": {
@@ -100,8 +100,9 @@ def _find_existing_repo_dirs() -> list[Path]:
         if w.is_dir():
             if (w / "models").is_dir():
                 found.append(w / "models")
-            if (w / "study50_vivid" / "models").is_dir():
-                found.append(w / "study50_vivid" / "models")
+            for sub in sorted(w.glob("study*/models")):
+                if sub.is_dir():
+                    found.append(sub)
             break
     return found
 
@@ -110,7 +111,7 @@ def _download_file(url: str, target: Path, label: str):
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".part")
     print(f"[dynagram] downloading {label} <- {url}", flush=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "dynagram-vivid/0.6.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "dynagram/0.6.0"})
     with urllib.request.urlopen(req, timeout=180) as resp, tmp.open("wb") as out:
         total = int(resp.headers.get("Content-Length", 0))
         got = 0
@@ -125,15 +126,15 @@ def _download_file(url: str, target: Path, label: str):
     tmp.replace(target)
 
 
-def resolve_nli_model(arm: str = "vivid_fast", model_dir: Path | str | None = None) -> Path:
+def resolve_nli_model(arm: str = "fast", model_dir: Path | str | None = None) -> Path:
     """Locate or download the requested FP32 ONNX NLI model directory."""
     alias_map = {
-        "fast": "vivid_fast",
-        "v54_fast": "vivid_fast",
-        "deberta_base_mfa_fp32": "vivid_fast",
-        "flagship": "vivid_flagship",
-        "v54_flagship": "vivid_flagship",
-        "deberta_large_mfa_fp32": "vivid_flagship",
+        "fast": "fast",
+        "base": "fast",
+        "deberta_base_mfa_fp32": "fast",
+        "flagship": "flagship",
+        "large": "flagship",
+        "deberta_large_mfa_fp32": "flagship",
     }
     key = alias_map.get(arm, arm)
     if key not in NLI_REGISTRY:
@@ -203,7 +204,7 @@ class OnnxNLI:
 
     def __init__(
         self,
-        arm: str = "vivid_fast",
+        arm: str = "fast",
         intra_threads: int = 4,
         max_length: int = 384,
         model_dir: Path | str | None = None,

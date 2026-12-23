@@ -1,6 +1,6 @@
 """
-Dynagram Vivid — `dgram` / `dynagram` Command-Line Interface
-============================================================
+Dynagram — `dgram` / `dynagram` Command-Line Interface
+======================================================
 Subcommands:
   dgram build  <inputs...> -o <out.dgram>   Build a .dgram cartridge from files/folders
   dgram ask    <cart.dgram> "<query>"       Verify a claim or ask a question
@@ -19,7 +19,7 @@ import sys
 
 from . import __version__
 from .dgram import Dgram, ensure_dgram_path
-from .engine import VividEngine
+from .engine import DynagramEngine
 from .models import resolve_nli_model, resolve_retriever_models, default_cache_root
 from .retriever import HybridAntiRotRetriever
 
@@ -53,7 +53,7 @@ def cmd_build(args) -> int:
 
 
 def cmd_ask(args) -> int:
-    eng = VividEngine(arm=args.arm, intra_threads=args.threads, model_dir=args.model_dir)
+    eng = DynagramEngine(arm=args.arm, intra_threads=args.threads, model_dir=args.model_dir)
     with Dgram.open(args.cartridge, read_only=True) as kb:
         res = kb.ask(eng, args.query, enable_bridge_hop=not args.no_bridge)
     if args.json:
@@ -104,7 +104,7 @@ def cmd_info(args) -> int:
 
 
 def cmd_audit(args) -> int:
-    eng = VividEngine(arm=args.arm, intra_threads=args.threads, model_dir=args.model_dir)
+    eng = DynagramEngine(arm=args.arm, intra_threads=args.threads, model_dir=args.model_dir)
     with Dgram.open(args.cartridge, read_only=True) as kb:
         rep = kb.audit(eng, sim_threshold=args.sim, conflict_threshold=args.conflict_thr, max_pairs=args.max_pairs)
     if args.json:
@@ -157,8 +157,8 @@ def cmd_doctor(args) -> int:
     try:
         ret = resolve_retriever_models(model_dir=args.model_dir)
         info["retriever"] = {k: str(v) for k, v in ret.items()}
-        nli_fast = resolve_nli_model("vivid_fast", model_dir=args.model_dir)
-        info["vivid_fast"] = str(nli_fast)
+        nli_fast = resolve_nli_model("fast", model_dir=args.model_dir)
+        info["nli_fast"] = str(nli_fast)
         info["status"] = "ok"
     except Exception as e:
         info["status"] = f"error: {e}"
@@ -167,8 +167,8 @@ def cmd_doctor(args) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="dgram", description="Dynagram Vivid — Local .dgram Knowledge Cartridge CLI")
-    p.add_argument("--version", action="version", version=f"dynagram-vivid {__version__}")
+    p = argparse.ArgumentParser(prog="dgram", description="Dynagram — Local .dgram Knowledge Cartridge CLI")
+    p.add_argument("--version", action="version", version=f"dynagram {__version__}")
     p.add_argument("--model-dir", default=None, help="Optional custom ONNX model cache directory")
     p.add_argument("--threads", type=int, default=4, help="CPU ONNX intra-op threads (default: 4)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -186,7 +186,7 @@ def build_parser() -> argparse.ArgumentParser:
     pa = sub.add_parser("ask", help="Verify a claim or ask a question against a .dgram cartridge")
     pa.add_argument("cartridge", help="Path to .dgram file")
     pa.add_argument("query", help="Claim or question")
-    pa.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual", "vivid_fast", "vivid_flagship", "vivid_dual"])
+    pa.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual"])
     pa.add_argument("--no-bridge", action="store_true", help="Disable 2-step entity-bridge retrieval")
     pa.add_argument("--json", action="store_true")
     pa.set_defaults(func=cmd_ask)
@@ -205,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     pau = sub.add_parser("audit", help="Audit a .dgram cartridge for internal conflicts, supersessions, and duplicates")
     pau.add_argument("cartridge", help="Path to .dgram file")
-    pau.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual", "vivid_fast", "vivid_flagship", "vivid_dual"])
+    pau.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual"])
     pau.add_argument("--sim", type=float, default=0.62, help="Dense similarity cutoff for candidate pairs")
     pau.add_argument("--conflict-thr", type=float, default=0.70, help="NLI contradiction threshold")
     pau.add_argument("--max-pairs", type=int, default=80)
@@ -222,12 +222,12 @@ def build_parser() -> argparse.ArgumentParser:
     psv.add_argument("target", help="Path to a .dgram file OR directory of .dgram files")
     psv.add_argument("--host", default="127.0.0.1")
     psv.add_argument("--port", type=int, default=8765)
-    psv.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual", "vivid_fast", "vivid_flagship", "vivid_dual"])
+    psv.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual"])
     psv.set_defaults(func=cmd_serve)
 
     pm = sub.add_parser("mcp", help="Run standard MCP server over stdio for a .dgram cartridge")
     pm.add_argument("cartridge", help="Path to .dgram file")
-    pm.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual", "vivid_fast", "vivid_flagship", "vivid_dual"])
+    pm.add_argument("--arm", default="fast", choices=["fast", "flagship", "dual"])
     pm.set_defaults(func=cmd_mcp)
 
     pdr = sub.add_parser("doctor", help="Verify local ONNX models & runtime health")

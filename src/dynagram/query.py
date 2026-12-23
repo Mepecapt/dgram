@@ -1,5 +1,5 @@
 """
-Dynagram Vivid — Query Intent Router, Polar Normalizer & False-Premise Detector
+Dynagram — Query Intent Router, Polar Normalizer & False-Premise Detector
 ================================================================================
 - Standard declarative claims pass through 100% UNCHANGED.
 - Bare keywords / short verb-less fragments route to `open_qa` (Found/Conflict/Unknown).

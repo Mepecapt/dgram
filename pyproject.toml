@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dynagram-vivid"
+name = "dynagram"
 version = "0.6.0"
 description = "Local, zero-context-rot, hot-swappable .dgram knowledge cartridges with 4-way claim verification (Yes / No / Both / Unknown), conflict detection, and bi-temporal resolution."
 readme = "README.md"
