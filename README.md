@@ -2,9 +2,11 @@
 
 **Local, zero-context-rot, hot-swappable `.dgram` knowledge cartridges with 4-way claim verification (`Yes` / `No` / `Both` / `Unknown`), conflict detection, bi-temporal resolution, and drop-in MCP / REST / CLI / Python SDK support — running 100% offline on CPU.**
 
+[![PyPI version](https://img.shields.io/pypi/v/dynagram.svg)](https://pypi.org/project/dynagram/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25582616.svg)](https://doi.org/10.5281/zenodo.25582616)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](#installation)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![ONNX CPU](https://img.shields.io/badge/runtime-ONNX%20CPU-orange.svg)](#models)
+[![ONNX CPU](https://img.shields.io/badge/runtime-ONNX%20CPU-orange.svg)](#installation)
 
 ---
 
@@ -167,6 +169,23 @@ All NLI models used have **zero VitaminC / SICK training overlap** (`lquint/DeBE
 - **Subtle single-passage `No` recall on clean Wikipedia splits:** `37.5%–62.5%` on `G11–G14` (small DeBERTa NLI models remain conservative on subtle entity/qualifier swaps without explicit negation).
 - **English-only default retriever (`all-MiniLM-L6-v2`):** Cross-lingual retrieval (e.g. German/French docs queried in English) requires swapping in a multilingual embedding ONNX model.
 - **Free-form arithmetic & numeric intervals:** Multi-step calculations (`60 kg × 10 mg/kg = 600 mg`), date arithmetic (`2023 + 2 years = 2025`), and open-world geography (`Ohio ∈ US states`) remain outside a 184M-param NLI encoder.
+
+---
+
+## Citation
+
+If you use Dynagram or the `.dgram` cartridge format in research or software, please cite:
+
+```bibtex
+@software{rahinuzzaman_2026_dynagram,
+  author  = {Sheikh Rahinuzzaman},
+  title   = {Dynagram (.dgram): Local, Zero-Context-Rot, Hot-Swappable Knowledge Cartridges},
+  version = {0.6.0},
+  year    = {2026},
+  doi     = {10.5281/zenodo.25582616},
+  url     = {https://github.com/Mepecapt/dgram}
+}
+```
 
 ---
 

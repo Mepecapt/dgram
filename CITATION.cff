@@ -4,6 +4,7 @@ message: "If you use Dynagram or the .dgram cartridge format in your research or
 type: software
 version: "0.6.0"
 date-released: "2026-12-24"
+doi: 10.5281/zenodo.25582616
 license: Apache-2.0
 repository-code: "https://github.com/Mepecapt/dgram"
 url: "https://github.com/Mepecapt/dgram"
