@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+title: "Dynagram Vivid (.dgram): Local, Zero-Context-Rot, Hot-Swappable Knowledge Cartridges"
+message: "If you use Dynagram Vivid or the .dgram cartridge format in your research or software, please cite it using this metadata."
+type: software
+version: "0.6.0"
+date-released: "2026-12-24"
+license: Apache-2.0
+repository-code: "https://github.com/Mepecapt/dgram"
+url: "https://github.com/Mepecapt/dgram"
+authors:
+  - family-names: "Rahinuzzaman"
+    given-names: "Sheikh"
+keywords:
+  - knowledge-cartridge
+  - dgram
+  - fact-verification
+  - conflict-detection
+  - natural-language-inference
+  - bi-temporal-memory
+  - onnx
+  - mcp
+abstract: >-
+  Dynagram Vivid compiles heterogeneous, messy real-world documents into
+  portable, hot-swappable SQLite+FTS5+float16 .dgram knowledge cartridges
+  supporting 4-way claim verification (Yes / No / Both / Unknown),
+  sibling-record isolation, active-vs-superseded revision resolution,
+  deterministic numeric/date boundary verification, 2-step entity-bridge
+  multi-hop retrieval, and zero-context-rot offline CPU execution.

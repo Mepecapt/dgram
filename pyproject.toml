@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dynagram-vivid"
+version = "0.6.0"
+description = "Local, zero-context-rot, hot-swappable .dgram knowledge cartridges with 4-way claim verification (Yes / No / Both / Unknown), conflict detection, and bi-temporal resolution."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Sheikh Rahinuzzaman" }
+]
+keywords = [
+    "rag",
+    "fact-checking",
+    "nli",
+    "knowledge-cartridge",
+    "dgram",
+    "conflict-detection",
+    "hallucination-detection",
+    "onnx",
+    "mcp",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.24",
+    "onnxruntime>=1.17",
+    "tokenizers>=0.15",
+]
+
+[project.optional-dependencies]
+pdf = ["pypdf>=4.0"]
+yaml = ["PyYAML>=6.0"]
+llm = ["llama-cpp-python>=0.2.80"]
+all = ["pypdf>=4.0", "PyYAML>=6.0"]
+dev = ["build>=1.0", "twine>=5.0", "pytest>=8.0"]
+
+[project.scripts]
+dgram = "dynagram.cli:main"
+dynagram = "dynagram.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Mepecapt/dgram"
+Repository = "https://github.com/Mepecapt/dgram"
+Documentation = "https://github.com/Mepecapt/dgram#readme"
+Issues = "https://github.com/Mepecapt/dgram/issues"
+
+[tool.setuptools]
+license-files = ["LICENSE", "NOTICE"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
