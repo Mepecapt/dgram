@@ -8,6 +8,10 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![ONNX CPU](https://img.shields.io/badge/runtime-ONNX%20CPU-orange.svg)](#installation)
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Mepecapt/dgram/main/assets/demo.gif" alt="Dynagram (.dgram) offline CPU demo" width="840"/>
+</p>
+
 ---
 
 ## Why `.dgram` Cartridges?
