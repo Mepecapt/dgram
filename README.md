@@ -147,7 +147,9 @@ Exposed MCP tools: `dgram_ask`, `dgram_search`, `dgram_info`, `dgram_audit`, `dg
 
 All NLI models used have **zero VitaminC / SICK training overlap** (`lquint/DeBERTa-v3-base-mnli-fever-anli-onnx` and `MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`, FP32 ONNX).
 
-### 1. Clean Benchmarks & 5 Sealed Holdouts (`N = 320` Sealed Cases, CPU-only `i3-1215U`)
+### 1. External Sealed Benchmarks (`N = 320` Sealed Cases + `Long-G12`, CPU-only `i3-1215U`)
+
+All 5 sealed panels (`G11–G15`, 64 balanced cases each) and `Long-G12` are sampled from external public **VitaminC** data (not author-written) and SHA-256 locked before evaluation.
 
 | Benchmark | Legacy Baseline | Raw `DeBERTa-Large` | **`Fast` (1.2 GB)** | **`Flagship` (2.4 GB)** | **`Dual` (3.1 GB)** |
 |---|---:|---:|---:|---:|---:|
@@ -158,20 +160,23 @@ All NLI models used have **zero VitaminC / SICK training overlap** (`lquint/DeBE
 | **Sealed `G14`** (N=64) | 34.4% | 65.6% | 60.9% (F1 75.9%) | **65.6%** (F1 80.0%) | — |
 | **Sealed `G15`** (N=64) | 48.4% | 73.4% | **78.1%** (**F1 83.9%**) | 76.6% (F1 80.0%) | **78.1%** (**F1 83.9%**) |
 | **5-Panel Sealed Avg (`G11–G15`, N=320)** | **45.6%** | **67.5%** | **70.3%** | **72.5%** | **73.8%** |
+| **`Long-G12` (`N=2 → 25 → 100` middle-buried)** | BM25+Qwen: `42.2% → 31.3%` | Raw Base: `71.9% → 59.4%` | **`71.9% → 71.9% → 71.9%`** | **`75.0% → 75.0% → 75.0%`** | **0.0% context rot** |
 
-### 2. Anti-Context-Rot, Scale & Messy Real-World Reliability
+### 2. Internal Author-Written Diagnostic & Scale Suites *(Not Blind External Benchmarks)*
 
-| Suite | Baseline | **`Dynagram (.dgram)` v0.6.0** | Notes |
+> **Transparency note:** The suites below were authored internally to expose overlapping failure modes and verify regressions across messy formats and on-disk scale. Because same-author test sets carry author bias, treat these as **internal engineering diagnostics**, not blind third-party benchmarks. Blind external messy cases are welcome via GitHub Issues.
+
+| Internal Diagnostic Suite | Pre-Fix / Baseline | **`Dynagram (.dgram)` v0.6.0** | Notes |
 |---|---:|---:|---|
-| **`Long-G12` (`N=2 → 25 → 100` middle-buried)** | BM25+Qwen: `42.2% → 31.3%`<br>Raw Base NLI: `71.9% → 59.4%` | **`71.9% → 71.9% → 71.9%`** (Fast)<br>**`75.0% → 75.0% → 75.0%`** (Flagship) | **0.0% context rot** at `N=100` |
-| **10,000-Passage On-Disk Cartridge** | — | **`23 / 24 (95.8%)`** | `11.2 MB` file, `<40 ms` cold load, `~2.7 ms` hot-swap |
+| **10,000-Passage On-Disk Cartridge** | — | **`23 / 24 (95.8%)`** | `11.2 MB` file, `<40 ms` cold open, `~2.7 ms` hot-swap |
 | **Natural-Prose Bi-Temporal (24 cases, zero ISO tags)** | Raw Large: `50.0%` | **`100.0%`** (0% FA) | Superseding vs concurrent conflict |
-| **`Torture-350` (35 messy real-world domains)** | `V5.3`: `226/350 (64.6%)` | **`308 / 350 (88.0%)`** (`+23.4 pp`) | False `Both` cut by **91.4%** |
-| **Unseen `Torture-Holdout-60` (fresh entities)** | `V5.3`: `16/60 (26.7%)` | **`54 / 60 (90.0%)`** (`+63.3 pp`) | `10/10` on Scope, Notation & Units |
+| **`Torture-350` (failure-discovery set, 35 domains)** | Pre-fix: `226/350 (64.6%)` | **`308 / 350 (88.0%)`** | False `Both` cut by **91.4%** |
+| **`Torture-Holdout-60` (same-author fresh entities)** | Pre-fix: `16/60 (26.7%)` | **`54 / 60 (90.0%)`** | Zero regression across all 512 external cases |
 
 ### 3. Honest Known Ceilings (Where Dynagram Is *Not* Magic)
+- **Memory footprint (`~1.25 GB` RAM floor for `fast`):** FP32 ONNX DeBERTa-v3-base is required today because INT8 quantization collapses DeBERTa's disentangled attention. Selective FP16/FP32 mixed precision and 1-bit binary vector tables are targeted for `v0.7.0`.
 - **Subtle single-passage `No` recall on clean Wikipedia splits:** `37.5%–62.5%` on `G11–G14` (small DeBERTa NLI models remain conservative on subtle entity/qualifier swaps without explicit negation).
-- **English-only default retriever (`all-MiniLM-L6-v2`):** Cross-lingual retrieval (e.g. German/French docs queried in English) requires swapping in a multilingual embedding ONNX model.
+- **English-only default retriever (`all-MiniLM-L6-v2`):** Cross-lingual retrieval (e.g. German/French/Bengali docs) requires swapping in a multilingual embedding ONNX model.
 - **Free-form arithmetic & numeric intervals:** Multi-step calculations (`60 kg × 10 mg/kg = 600 mg`), date arithmetic (`2023 + 2 years = 2025`), and open-world geography (`Ohio ∈ US states`) remain outside a 184M-param NLI encoder.
 
 ---
