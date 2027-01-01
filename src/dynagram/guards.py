@@ -71,7 +71,11 @@ CONTENT_STOP = {
 MONTH_MAP = {
     "january": 1, "february": 2, "march": 3, "april": 4, "may": 5, "june": 6,
     "july": 7, "august": 8, "september": 9, "october": 10, "november": 11, "december": 12,
+    "জানুয়ারি": 1, "জানুয়ারি": 1, "ফেব্রুয়ারি": 2, "ফেব্রুয়ারি": 2, "মার্চ": 3,
+    "এপ্রিল": 4, "মে": 5, "জুন": 6, "জুলাই": 7, "আগস্ট": 8, "সেপ্টেম্বর": 9,
+    "অক্টোবর": 10, "নভেম্বর": 11, "ডিসেম্বর": 12,
 }
+BN_DIGIT_TRANS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 SHORT_MONTH_MAP = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
     "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12,
@@ -552,13 +556,14 @@ def is_sibling_record_conflict(claim: str, line_sup: str, line_other: str) -> bo
 # =============================================================================
 INACTIVE_TAG_RE = re.compile(r"^\[INACTIVE_COMMENT\]")
 HIGH_AUTHORITY_RE = re.compile(
-    r"(?:^\s*(?:ERRATUM|CORRECTION|AMENDMENT)\b|"
+    r"(?:^\s*(?:ERRATUM|CORRECTION|AMENDMENT|সংশোধনী|হালনাগাদ)\b|"
     r"\bERRATUM\b|\bAmendment\s+\d+\b|\bCorrection\s*[-—:]|"
     r"\bActually\s+sorry\b|\bsorry,?\s+correction\b|\bI\s+meant\b|"
     r"\bResolution\s*:|\bInvestigation\s*:|\bAgent\s*:\s*Confirmed\b|"
     r"\bactually\s+[A-Za-z]+\s+(?:extended|changed|moved|updated)\b|"
     r"\(edited\)|\bwas\s+misprinted\b|\bsupersedes\b|\brescheduled\s+to\b|"
-    r"\bActive\s+configuration\s+after\s+commit\b)",
+    r"\bActive\s+configuration\s+after\s+commit\b|"
+    r"সংশোধনী|নতুন\s+নীতি|হালনাগাদ\s+তথ্য)",
     re.I,
 )
 LOW_AUTHORITY_RE = re.compile(
@@ -597,9 +602,11 @@ EXTENDED_UPDATE_CUE_RE = re.compile(
     r"\b(?:as\s+of|starting\s+in|since|replaced|relocated|transferred|converted|"
     r"signed\s+with|formerly|previously|prior\s+to|used\s+to|now|currently|"
     r"updated|update|amendment|moved\s+from|canceled|cancelled|extended|increased|"
-    r"reduced|effective|supersedes|refuted|multicenter\s+RCT|legacy\s+copy|original\s+charter|erratum)\b",
+    r"reduced|effective|supersedes|refuted|multicenter\s+RCT|legacy\s+copy|original\s+charter|erratum)\b|"
+    r"(?:বর্তমানে|এখন|পূর্বে|আগে|হালনাগাদ|সংশোধনী|পরিবর্তিত|নতুন\s+করে|বাতিল|বর্ধিত)",
     re.I,
 )
+BN_YEAR_RE = re.compile(r"(?:20\d{2}|19\d{2})\s*(?:সালে|সালের|থেকে|পর্যন্ত|হতে)?")
 TRANSITION_NEW_VAL_RE = re.compile(
     r"(?:(?:from|misprinted\s+as)\s+\$?[0-9,.]+\s*(?:to|;[^.;]*\bis\b)\s*\$?([0-9,.]+)|"
     r"\b(?:increased|reduced|extended|changed|updated|pushed|moved|corrected)\s+(?:from\s+\$?[0-9,.]+\s+)?to\s+\$?([0-9,.]+)|"
@@ -609,7 +616,7 @@ TRANSITION_NEW_VAL_RE = re.compile(
 
 
 def extract_rich_timestamp(line: str):
-    s = line.strip()
+    s = line.strip().translate(BN_DIGIT_TRANS)
     m = ISO_TAG_RE.match(s)
     if m:
         return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0, 0, "iso")
@@ -648,6 +655,10 @@ def extract_rich_timestamp(line: str):
         yr = int(m_y.group(1) or m_y.group(2))
         if 1900 <= yr <= 2099:
             return (yr, 0, 0, 0, 0, "inline_y")
+    if re.search(r"[\u0980-\u09FF]", body):
+        m_bny = re.search(r"\b(19\d{2}|20\d{2})\s*(?:সালে|সালের|থেকে|পর্যন্ত|হতে)\b", body)
+        if m_bny:
+            return (int(m_bny.group(1)), 0, 0, 0, 0, "inline_y")
     return None
 
 
@@ -684,7 +695,7 @@ def resolve_authority_and_temporal(claim: str, lines: list[str], rel: list[int],
     claim_date = extract_claim_date(claim)
 
     distinct_years = {ts[i][0] for i in dated}
-    if claim_date is not None and len(distinct_years) >= 2 and not is_immutable:
+    if claim_date is not None and len(distinct_years) >= 2 and not is_immutable and not INEQ_RE.search(claim):
         cy, cm = claim_date
         if any(ts[i][0] >= cy for i in dated):
             new_sup = {i for i in sup if ts[i] is None or ts[i][0] == 0 or (ts[i][0] == cy and (cm == 0 or ts[i][1] <= cm))}

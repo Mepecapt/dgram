@@ -9,7 +9,7 @@ Runs offline on CPU via ONNX Runtime:
 from pathlib import Path
 import time
 
-from .models import OnnxNLI
+from .models import OnnxNLI, CalibratedEnsembleNLI
 from .retriever import HybridAntiRotRetriever, clean_line
 from .guards import (
     INACTIVE_TAG_RE,
@@ -94,36 +94,51 @@ ENGINE_CONFIGS = {
 _ARM_ALIASES = {
     "fast": "fast", "base": "fast",
     "flagship": "flagship", "large": "flagship",
-    "dual": "dual",
+    "dual": "dual", "ensemble": "dual",
+    "bn": "bn_fast", "bn_fast": "bn_fast", "bangla": "bn_fast",
 }
 
 
 class DynagramEngine:
-    """Offline CPU 4-way verification engine (Yes / No / Both / Unknown). Supports 'fast', 'flagship', and 'dual'."""
+    """Offline CPU 4-way verification engine (Yes / No / Both / Unknown). Supports 'fast', 'flagship', 'dual', and 'bn_fast'."""
 
-    def __init__(self, arm: str = "fast", intra_threads: int = 4, model_dir: Path | str | None = None):
+    def __init__(self, arm: str = "fast", intra_threads: int = 4, model_dir: Path | str | None = None, prefer_optimized: bool = True):
         arm = _ARM_ALIASES.get(arm, arm)
         if arm == "dual":
             self.arm = "dual"
             self._intra_threads = intra_threads
             self._model_dir = model_dir
+            self.cfg = ENGINE_CONFIGS["flagship"]
+            base_nli = OnnxNLI("fast", intra_threads=intra_threads, model_dir=model_dir, low_memory=True, prefer_optimized=prefer_optimized)
+            self.nli = CalibratedEnsembleNLI(
+                base_nli,
+                large_nli=None,
+                w_large=0.55,
+                conf_gate=0.85,
+                large_loader=lambda: OnnxNLI(
+                    "flagship",
+                    intra_threads=intra_threads,
+                    model_dir=model_dir,
+                    low_memory=True,
+                    prefer_optimized=prefer_optimized,
+                ),
+            )
             self.retriever = HybridAntiRotRetriever(intra_threads=intra_threads, model_dir=model_dir)
-            self.fast_eng = DynagramEngine.__new__(DynagramEngine)
-            self.fast_eng.arm = "fast"
-            self.fast_eng.cfg = ENGINE_CONFIGS["fast"]
-            self.fast_eng.nli = OnnxNLI("fast", intra_threads=intra_threads, model_dir=model_dir, low_memory=True)
-            self.fast_eng.retriever = self.retriever
-            self.large_eng = None
-            self.nli = self.fast_eng.nli
-            self.cfg = ENGINE_CONFIGS["fast"]
+            return
+
+        if arm == "bn_fast":
+            self.arm = "bn_fast"
+            self.cfg = dict(ENGINE_CONFIGS["fast"], model="bn_fast")
+            self.nli = OnnxNLI("bn_fast", intra_threads=intra_threads, model_dir=model_dir, low_memory=True, prefer_optimized=prefer_optimized)
+            self.retriever = HybridAntiRotRetriever(intra_threads=intra_threads, model_dir=model_dir, profile="bn")
             return
 
         if arm not in ENGINE_CONFIGS:
-            raise ValueError(f"Unknown Dynagram arm: {arm!r}. Choose 'fast', 'flagship', or 'dual'.")
+            raise ValueError(f"Unknown Dynagram arm: {arm!r}. Choose 'fast', 'flagship', 'dual', or 'bn_fast'.")
         self.arm = arm
         self.cfg = ENGINE_CONFIGS[arm]
         # Load NLI first to avoid virtual memory fragmentation on Windows
-        self.nli = OnnxNLI(self.cfg["model"], intra_threads=intra_threads, model_dir=model_dir)
+        self.nli = OnnxNLI(self.cfg["model"], intra_threads=intra_threads, model_dir=model_dir, low_memory=True, prefer_optimized=prefer_optimized)
         self.retriever = HybridAntiRotRetriever(intra_threads=intra_threads, model_dir=model_dir)
 
     def preindex(self, lines: list[str]):
@@ -139,53 +154,7 @@ class DynagramEngine:
         res = self.nli.score_pairs(cands, [claim] * len(cands))
         return max(res, key=lambda s: max(s["e"], s["c"]))
 
-    def _ensure_dual_fast(self):
-        if self.fast_eng.nli is None:
-            self.fast_eng.nli = OnnxNLI("fast", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
-            self.nli = self.fast_eng.nli
-
-    def _ensure_dual_large(self):
-        if self.large_eng is not None and self.large_eng.nli is not None:
-            return True
-        le = DynagramEngine.__new__(DynagramEngine)
-        le.arm = "flagship"
-        le.cfg = ENGINE_CONFIGS["flagship"]
-        le.retriever = self.retriever
-        try:
-            le.nli = OnnxNLI("flagship", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
-            self.large_eng = le
-            return True
-        except Exception:
-            # Tight RAM (e.g., 8-16 GB Windows commit ceiling): unload fast temporarily so large fits under 2.4 GB!
-            import gc
-            self.fast_eng.nli = None
-            self.nli = None
-            gc.collect()
-            try:
-                le.nli = OnnxNLI("flagship", intra_threads=self._intra_threads, model_dir=self._model_dir, low_memory=True)
-                self.large_eng = le
-                return True
-            except Exception:
-                # Do not reload fast immediately; ask() already has fast_out ready to return!
-                return False
-
     def ask(self, claim: str, lines: list[str], doc_embs=None, pre_selected=None) -> dict:
-        if self.arm == "dual":
-            t0 = time.perf_counter()
-            self._ensure_dual_fast()
-            fast_out = self.fast_eng.ask(claim, lines, doc_embs=doc_embs, pre_selected=pre_selected)
-            if fast_out["answer"] == "Both" or fast_out["route"] == "strict_logic":
-                fast_out["route"] = f"dual:fast({fast_out['route']})"
-                return fast_out
-            if not self._ensure_dual_large():
-                fast_out["route"] = "dual:fast_low_ram_fallback"
-                fast_out["total_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
-                return fast_out
-            large_out = self.large_eng.ask(claim, lines, doc_embs=doc_embs, pre_selected=pre_selected)
-            large_out["route"] = "dual:escalated"
-            large_out["total_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
-            return large_out
-
         t0 = time.perf_counter()
         cfg = self.cfg
 

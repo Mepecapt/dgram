@@ -10,8 +10,18 @@ Dynagram — Query Intent Router, Polar Normalizer & False-Premise Detector
   automatic false-premise presupposition extraction for 'Why/When did/was...'.
 """
 import re
+import unicodedata
 
 WORD_RE = re.compile(r"[A-Za-z0-9'-]+")
+BN_CHAR_RE = re.compile(r"[\u0980-\u09FF]")
+BN_WH_RE = re.compile(
+    r"(?:^|\s)(?:কী|কে|কারা|কাকে|কোথায়|কোথায়|কখন|কত|কতগুলো|কেন|কীভাবে|কিভাবে|কোনটি|কোনগুলো|কোন\s+\S+|ব্যাখ্যা\s+কর|তালিকা\s+দাও|বলো|জানাও)(?=\s|[?।,!]|$)"
+)
+BN_POLAR_RE = re.compile(r"(?:^|\s)(?:সত্যি\s+কি|কি\s+সত্যি|নাকি|কি)(?=\s|[?।,!]|$)")
+BN_VERB_RE = re.compile(
+    r"(?:আছে|আছেন|নেই|নাই|হয়|হয়|হয়েছে|হয়েছে|হবে|ছিল|ছিলেন|করে|করেন|করেছে|করছে|হলো|হল|নয়|নয়|"
+    r"পাওয়া|পাওয়া|যায়|যায়|দেয়|দেয়|থাকে|বলে|জানায়|জানায়|অনুমোদিত|নিষিদ্ধ|অবস্থিত|প্রযোজ্য|বাধ্যতামূলক)"
+)
 
 VERIFY_PREFIX_RE = re.compile(
     r"^\s*(?:please\s+|pls\s+)?(?:"
@@ -126,11 +136,35 @@ def _polar_to_declarative(aux: str, rest: str) -> str:
     return f"{rest} ({p_aux})."
 
 
+def _route_bangla_query(q: str) -> dict:
+    """Route Bengali / Banglish queries to `claim` or `open_qa` cleanly."""
+    q = unicodedata.normalize("NFC", q).strip()
+    if BN_WH_RE.search(q):
+        return {"intent": "open_qa", "claim": q, "presupposition": None, "query_note": "bn_wh_question"}
+
+    if BN_POLAR_RE.search(q) or q.endswith("?"):
+        decl = re.sub(r"^\s*(?:দয়া\s+করে\s+|দয়া\s+করে\s+)?(?:যাচাই\s+কর(?:ো|ুন)?\s*:?|সত্যি\s+কি\s+)", "", q)
+        decl = re.sub(r"(?:^|\s)(?:কি|নাকি)(?=\s|[?।,!]|$)", " ", decl)
+        decl = re.sub(r"\s+", " ", decl).strip().rstrip("?!।").strip()
+        if decl:
+            decl = decl + "।"
+            return {"intent": "claim", "claim": decl, "presupposition": None, "query_note": "bn_polar"}
+
+    toks = [t for t in re.split(r"[\s,।?!:;]+", q) if t]
+    if 1 <= len(toks) <= 4 and not q.endswith("।") and not BN_VERB_RE.search(q) and not re.search(r"[=<>≥≤]", q):
+        return {"intent": "open_qa", "claim": q.rstrip("?!।").strip(), "presupposition": None, "query_note": "bn_bare_fragment"}
+
+    return {"intent": "claim", "claim": q, "presupposition": None, "query_note": "bn_declarative"}
+
+
 def route_query(raw_query: str) -> dict:
     """Classify and normalize user queries cleanly while leaving standard claims untouched."""
     q = _fix_all_caps(raw_query.strip())
     if not q:
         return {"intent": "claim", "claim": q, "presupposition": None, "query_note": "empty"}
+
+    if BN_CHAR_RE.search(q):
+        return _route_bangla_query(q)
 
     m_vp = VERIFY_PREFIX_RE.match(q)
     if m_vp:

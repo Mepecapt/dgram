@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dynagram"
-version = "0.6.0"
+version = "0.6.1"
 description = "Local, zero-context-rot, hot-swappable .dgram knowledge cartridges with 4-way claim verification (Yes / No / Both / Unknown), conflict detection, and bi-temporal resolution."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -43,8 +43,9 @@ dependencies = [
 [project.optional-dependencies]
 pdf = ["pypdf>=4.0"]
 yaml = ["PyYAML>=6.0"]
+optimize = ["onnx>=1.16", "onnx-ir>=0.1"]
 llm = ["llama-cpp-python>=0.2.80"]
-all = ["pypdf>=4.0", "PyYAML>=6.0"]
+all = ["pypdf>=4.0", "PyYAML>=6.0", "onnx>=1.16", "onnx-ir>=0.1"]
 dev = ["build>=1.0", "twine>=5.0", "pytest>=8.0"]
 
 [project.scripts]

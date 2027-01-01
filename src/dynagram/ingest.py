@@ -18,8 +18,11 @@ import html as _html
 import io
 import json
 import re
+import unicodedata
+import xml.etree.ElementTree as ET
+import zipfile
 
-ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+ZERO_WIDTH_RE = re.compile(r"[\u200b\ufeff\u00ad]|(?<![\u0980-\u09FF])[\u200c\u200d]|[\u200c\u200d](?![\u0980-\u09FF])")
 FULLWIDTH_TRANS = str.maketrans({chr(c): chr(c - 0xFEE0) for c in range(0xFF01, 0xFF5F)})
 OCR_HYPHEN_RE = re.compile(r"\b([A-Za-z]{2,})-\s+([a-z]{2,})\b")
 PDF_BREAK_RE = re.compile(r"\s*\n\s*-{2,}\s*[^\n]{0,60}\bPAGE\b[^\n]{0,40}-{2,}\s*\n\s*", re.I)
@@ -39,11 +42,12 @@ PATIENT_HDR_RE = re.compile(r"^\s*(Patient\s+[A-Za-z0-9-]+)\b")
 EHR_CHILD_RE = re.compile(r"^\s*(Family\s+Hx|Assessment(?:/Plan)?|Medications?|Labs?|Vitals?|Allergies|Plan|History)\s*:", re.I)
 CLINICAL_CUE_RE = re.compile(r"\b(?:Patient|NKDA|PO\s+(?:BID|TID|QD)|Hx\s+of|r/o|HbA1c|mg|mcg|mEq/L|g/dL|Medications?:|Labs?:)\b")
 
-SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".html", ".htm", ".ini", ".cfg", ".env", ".yaml", ".yml", ".pdf", ".log"}
+SUPPORTED_EXTENSIONS = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".html", ".htm", ".ini", ".cfg", ".env", ".yaml", ".yml", ".pdf", ".docx", ".log"}
 
 
 def normalize_unicode_and_noise(text: str) -> str:
-    t = ZERO_WIDTH_RE.sub("", text)
+    t = unicodedata.normalize("NFC", text)
+    t = ZERO_WIDTH_RE.sub("", t)
     t = t.translate(FULLWIDTH_TRANS)
     t = PDF_BREAK_RE.sub(" ", t)
     t = OCR_HYPHEN_RE.sub(r"\1\2", t)
@@ -339,6 +343,77 @@ def _load_ini_file(raw: str, source: str) -> list[dict]:
     return [{"text": b, "source": source} for b in blocks if b.strip()]
 
 
+def _load_docx_file(path: Path, source: str) -> list[dict]:
+    """Zero-dependency Word (.docx) loader supporting paragraphs, headings, and tables."""
+    W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    items: list[dict] = []
+    with zipfile.ZipFile(path, "r") as zf:
+        if "word/document.xml" not in zf.namelist():
+            return []
+        root = ET.fromstring(zf.read("word/document.xml"))
+    body = root.find(f"{W_NS}body")
+    if body is None:
+        return []
+
+    def _text_of(elem) -> str:
+        parts = []
+        for node in elem.iter():
+            if node.tag == f"{W_NS}t" and node.text:
+                parts.append(node.text)
+            elif node.tag in (f"{W_NS}tab", f"{W_NS}br"):
+                parts.append(" ")
+        return re.sub(r"\s+", " ", "".join(parts)).strip()
+
+    cur_heading = ""
+    for child in body:
+        if child.tag == f"{W_NS}p":
+            txt = _text_of(child)
+            if not txt:
+                continue
+            pstyle = child.find(f"{W_NS}pPr/{W_NS}pStyle")
+            style_val = pstyle.attrib.get(f"{W_NS}val", "") if pstyle is not None else ""
+            if style_val.lower().startswith("heading"):
+                cur_heading = txt
+            else:
+                items.append({"text": f"{cur_heading}: {txt}" if cur_heading else txt, "source": source})
+        elif child.tag == f"{W_NS}tbl":
+            rows = []
+            for tr in child.findall(f"{W_NS}tr"):
+                cells = [_text_of(tc) for tc in tr.findall(f"{W_NS}tc")]
+                if any(cells):
+                    rows.append(cells)
+            if len(rows) >= 2 and len(rows[0]) >= 2:
+                headers = rows[0]
+                for r in rows[1:]:
+                    if len(r) != len(headers):
+                        continue
+                    lead = f"{r[0]}, {r[1]}" if len(r) >= 2 else r[0]
+                    attrs = [f"{headers[k]} is {r[k]}" for k in range(len(headers))]
+                    items.append({"text": f"TableRow ({lead}): " + "; ".join(attrs) + ".", "source": source})
+            else:
+                for r in rows:
+                    items.append({"text": " | ".join(c for c in r if c), "source": source})
+    return items
+
+
+def _unpack_structured_passage(obj, fallback_source: str) -> dict | None:
+    """If a JSON/JSONL dict is already a passage object (`{"text": ..., "title": ...}`), preserve its metadata."""
+    if not isinstance(obj, dict):
+        return None
+    txt = obj.get("text")
+    if not isinstance(txt, str) or not txt.strip():
+        return None
+    meta_keys = {"text", "title", "source", "timestamp", "date", "id", "url", "domain", "lang"}
+    if set(obj.keys()).issubset(meta_keys):
+        return {
+            "text": txt.strip(),
+            "title": str(obj.get("title", "") or "").strip(),
+            "source": str(obj.get("source", "") or fallback_source).strip(),
+            "timestamp": str(obj.get("timestamp", obj.get("date", "")) or "").strip(),
+        }
+    return None
+
+
 def load_file(path: Path | str) -> list[dict]:
     """Load a single file into passage dicts ready for `Dgram.add_passages`."""
     p = Path(path)
@@ -346,6 +421,9 @@ def load_file(path: Path | str) -> list[dict]:
         raise FileNotFoundError(f"File not found: {p}")
     ext = p.suffix.lower()
     src = p.name
+
+    if ext == ".docx":
+        return _load_docx_file(p, src)
 
     if ext == ".pdf":
         try:
@@ -365,12 +443,36 @@ def load_file(path: Path | str) -> list[dict]:
     if ext in (".csv", ".tsv"):
         return _load_csv_file(raw, src, delimiter="\t" if ext == ".tsv" else ",")
     if ext == ".jsonl":
-        return [{"text": ln.strip(), "source": f"{src}:L{i}"} for i, ln in enumerate(raw.splitlines(), 1) if ln.strip()]
+        out = []
+        for i, ln in enumerate(raw.splitlines(), 1):
+            s = ln.strip()
+            if not s:
+                continue
+            try:
+                parsed = json.loads(s)
+                unpacked = _unpack_structured_passage(parsed, f"{src}:L{i}")
+                if unpacked is not None:
+                    out.append(unpacked)
+                    continue
+            except Exception:
+                pass
+            out.append({"text": s, "source": f"{src}:L{i}"})
+        return out
     if ext == ".json":
         obj = json.loads(raw)
         if isinstance(obj, list):
-            return [{"text": json.dumps(el, ensure_ascii=False) if isinstance(el, dict) else str(el), "source": f"{src}[{i}]"} for i, el in enumerate(obj)]
+            out = []
+            for i, el in enumerate(obj):
+                unpacked = _unpack_structured_passage(el, f"{src}[{i}]")
+                if unpacked is not None:
+                    out.append(unpacked)
+                else:
+                    out.append({"text": json.dumps(el, ensure_ascii=False) if isinstance(el, dict) else str(el), "source": f"{src}[{i}]"})
+            return out
         if isinstance(obj, dict):
+            unpacked = _unpack_structured_passage(obj, src)
+            if unpacked is not None:
+                return [unpacked]
             return [{"text": json.dumps(obj, ensure_ascii=False), "source": src}]
         return [{"text": str(obj), "source": src}]
     if ext in (".ini", ".cfg"):

@@ -22,7 +22,7 @@ Standard LLM prompting and naive vector RAG suffer from four structural failure 
 3. **Temporal & revision blindness:** Old memos, `# commented` config lines, `<del>` HTML tags, `ERRATUM:` targets, and superseded policies poison current answers.
 4. **Sibling-record contamination:** Parallel invoices (`#1042` vs `#1043`), drug formulary rows, `[staging]` vs `[production]` configs, and `v2.1` vs `v2.10` versions trigger false alarms or dangerous slips.
 
-**Dynagram** compiles any folder of messy documents (`.md`, `.csv`, `.json`, `.jsonl`, `.html`, `.ini`, `.env`, `.yaml`, `.txt`, `.pdf`) into a single portable **`.dgram`** file (SQLite + FTS5 + `float16` dense vectors — ~11 MB for 10,000 passages) that hot-swaps in milliseconds with **zero LLM retraining**.
+**Dynagram** compiles any folder of messy documents (`.md`, `.csv`, `.json`, `.jsonl`, `.html`, `.ini`, `.env`, `.yaml`, `.docx`, `.txt`, `.pdf`) into a single portable **`.dgram`** file (SQLite + FTS5 + `float16` dense vectors — ~11 MB for 10,000 passages) that hot-swaps in milliseconds with **zero LLM retraining**. Supports **English** and **native Bangla (`--lang bn`)**.
 
 ---
 
@@ -98,19 +98,42 @@ dgram audit medical.dgram
 # Diff two cartridge versions
 dgram diff medical_v1.dgram medical_v2.dgram
 
+# Optimize local NLI models to low-RAM (32k vocab + FFN MatMulNBits, Attn FP32): ~280 MiB RSS!
+pip install "dynagram[optimize]"
+dgram optimize --arm fast              # 704 MB -> 119 MB disk, ~1,245 MiB -> ~280 MiB RAM
+
+# Native Bangla (.dgram v2 + pruned multilingual-e5-small + mDeBERTa-v3 bn_fast_opt):
+dgram optimize --arm bn_fast --lang bn # 1,290 MB -> 199 MB total Bangla stack
+dgram build ./bn_docs -o bn.dgram --lang bn --pack
+dgram ask bn.dgram "ঢাকা বাংলাদেশের রাজধানী।" --arm bn_fast
+
+# Pack large cartridges into .dgram v2 IVF vector_clusters for SSD streaming
+dgram pack knowledge.dgram
+
 # Launch local REST API + interactive browser console
 dgram serve medical.dgram --port 8765
 ```
 
-### 2. Python SDK (3 lines)
+### 2. Python SDK (3 lines) & Zero-VRAM LLM Memory Bridge
 
 ```python
 from dynagram import Dgram, DynagramEngine
 
-engine = DynagramEngine("fast")  # or "flagship" / "dual"
+engine = DynagramEngine("fast")  # or "flagship" / "dual" / "bn_fast"
 kb = Dgram.build("./docs", "company.dgram", engine=engine)
 res = kb.ask(engine, "Production requires MFA and uses 16 worker threads.")
 print(res["answer"], res["support_citations"])
+```
+
+Plug `.dgram v2` directly into any local LLM (English or Bangla) at **`~129–146 MiB` CPU RAM and `0 MB` GPU VRAM**:
+
+```python
+from dynagram import Dgram, HybridAntiRotRetriever
+
+ret = HybridAntiRotRetriever(profile="bn")  # or profile="en"
+kb = Dgram.open("bn_knowledge.dgram", read_only=True)
+mem = kb.retrieve_context(ret, "বর্তমানে ই-পাসপোর্ট ফি কত টাকা?", k=5, use_cross=False, format_prompt=True)
+prompt = f"{mem['context_block']}\n\nপ্রশ্ন: বর্তমানে ই-পাসপোর্ট ফি কত টাকা?\nউত্তর:"
 ```
 
 ### 3. Drop-In MCP Server (Antigravity / Claude Desktop / Cursor)
@@ -147,36 +170,40 @@ Exposed MCP tools: `dgram_ask`, `dgram_search`, `dgram_info`, `dgram_audit`, `dg
 
 All NLI models used have **zero VitaminC / SICK training overlap** (`lquint/DeBERTa-v3-base-mnli-fever-anli-onnx` and `MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli`, FP32 ONNX).
 
-### 1. External Sealed Benchmarks (`N = 320` Sealed Cases + `Long-G12`, CPU-only `i3-1215U`)
+### 1. External Sealed Benchmarks (`N = 384` Across 6 Sealed Panels `G11–G16` + `Long-G12`, CPU-only `i3-1215U`)
 
-All 5 sealed panels (`G11–G15`, 64 balanced cases each) and `Long-G12` are sampled from external public **VitaminC** data (not author-written) and SHA-256 locked before evaluation.
+All 6 sealed panels (`G11–G16`, 64 balanced cases each) and `Long-G12` are sampled from external public **VitaminC** data (not author-written) and SHA-256 locked before evaluation.
 
-| Benchmark | Legacy Baseline | Raw `DeBERTa-Large` | **`Fast` (1.2 GB)** | **`Flagship` (2.4 GB)** | **`Dual` (3.1 GB)** |
-|---|---:|---:|---:|---:|---:|
-| **`B1`** (N=256) | 83.2% | 59.8% | **83.6%** (F1 83.3%) | **87.5%** (48/48 rules) | — |
-| **Sealed `G11`** (N=64) | 56.3% | 71.9% | 68.8% (F1 74.1%) | **76.6%** (**F1 90.3%**) | — |
-| **Sealed `G12`** (N=64) | 42.2% | 70.3% | 71.9% (F1 75.9%) | **75.0%** (F1 80.0%) | — |
-| **Sealed `G13`** (N=64) | 46.9% | 56.3% | **71.9%** (**F1 81.5%**, 0% FA) | 68.8% (F1 71.4%) | — |
-| **Sealed `G14`** (N=64) | 34.4% | 65.6% | 60.9% (F1 75.9%) | **65.6%** (F1 80.0%) | — |
-| **Sealed `G15`** (N=64) | 48.4% | 73.4% | **78.1%** (**F1 83.9%**) | 76.6% (F1 80.0%) | **78.1%** (**F1 83.9%**) |
-| **5-Panel Sealed Avg (`G11–G15`, N=320)** | **45.6%** | **67.5%** | **70.3%** | **72.5%** | **73.8%** |
-| **`Long-G12` (`N=2 → 25 → 100` middle-buried)** | BM25+Qwen: `42.2% → 31.3%` | Raw Base: `71.9% → 59.4%` | **`71.9% → 71.9% → 71.9%`** | **`75.0% → 75.0% → 75.0%`** | **0.0% context rot** |
+| Benchmark | Legacy Baseline | Raw `DeBERTa-Large` | `v0.6.0 Fast` (1.25 GB) | **`v0.6.1 Fast` (~280 MiB)** | `v0.6.0 Flagship` (2.43 GB) | **`v0.6.1 Dual` (~750 MiB)** |
+|---|---:|---:|---:|---:|---:|---:|
+| **`B1`** (N=256) | 83.2% | 59.8% | 83.6% | — | **87.5%** (48/48 rules) | — |
+| **Sealed `G11`** (N=64) | 56.3% | 71.9% | 68.8% | **73.4%** (F1 78.6%) | **76.6%** (F1 90.3%) | **76.6%** (F1 85.7%, **0% FA**) |
+| **Sealed `G12`** (N=64) | 42.2% | 70.3% | 71.9% | 71.9% (F1 71.4%) | 75.0% (F1 80.0%) | **75.0%** (F1 82.8%, 2.1% FA) |
+| **Sealed `G13`** (N=64) | 46.9% | 56.3% | 71.9% | 68.8% (0% FA) | 68.8% (F1 71.4%) | **73.4%** (F1 76.9%, **0% FA**) |
+| **Sealed `G14`** (N=64) | 34.4% | 65.6% | 60.9% | 68.8% (F1 78.6%) | 65.6% (F1 80.0%) | **71.9%** (F1 82.8%, 2.1% FA) |
+| **Sealed `G15`** (N=64) | 48.4% | 73.4% | **78.1%** | 76.6% (F1 86.7%) | 76.6% (F1 80.0%) | 76.6% (F1 81.3%) |
+| **Sealed `G16`** (N=64) | — | — | 67.2% (1,001 MiB) | **67.2%** (**277 MiB**) | **71.9%** (2,014 MiB) | 70.3% (**744 MiB**) |
+| **6-Panel External Avg (`G11–G16`, N=384)** | — | — | 69.8% (268/384) | **71.1%** (273/384) | 72.4% (278/384) | **74.0%** (284/384) |
+| **Peak Process RSS (RAM)** | ~1,690 MiB | ~2,433 MiB | ~1,001–1,245 MiB | **~277–284 MiB** *(4× less!)* | ~2,014–2,433 MiB | **~744–756 MiB** *(4× less!)* |
+| **Model Disk Footprint** | ~1,066 MB | 1,661 MB | 704 MB | **119 MB** *(5.9× smaller!)* | 1,661 MB | **759 MB** *(3.1× smaller!)* |
+| **`Long-G12` (`N=2 → 25 → 100` middle-buried)** | BM25+Qwen: `42.2% → 31.3%` | Raw Base: `71.9% → 59.4%` | `71.9%` flat | — | **`75.0%` flat** | **0.0% context rot** |
 
 ### 2. Internal Author-Written Diagnostic & Scale Suites *(Not Blind External Benchmarks)*
 
 > **Transparency note:** The suites below were authored internally to expose overlapping failure modes and verify regressions across messy formats and on-disk scale. Because same-author test sets carry author bias, treat these as **internal engineering diagnostics**, not blind third-party benchmarks. Blind external messy cases are welcome via GitHub Issues.
 
-| Internal Diagnostic Suite | Pre-Fix / Baseline | **`Dynagram (.dgram)` v0.6.0** | Notes |
+| Internal Diagnostic Suite | Pre-Fix / Baseline | **`Dynagram (.dgram)` v0.6.1** | Notes |
 |---|---:|---:|---|
-| **10,000-Passage On-Disk Cartridge** | — | **`23 / 24 (95.8%)`** | `11.2 MB` file, `<40 ms` cold open, `~2.7 ms` hot-swap |
+| **10,000-Passage On-Disk Cartridge (`.dgram v2`, EN)** | `v0.6.0`: 95.8% (`1,245 MiB`) | **`23 / 24 (95.8%)`** | **`328 MiB` Peak RSS** (`129 MiB` retrieve-only @ `16.3 ms`, `192 KB` centroid RAM) |
+| **2,025-Passage Bangla Cartridge (`.dgram v2`, BN)** | Unpruned multi: `1,290 MB` disk | **Recall@5 `16/16` · Verify `20/20`** | **`146 MiB` Peak RSS** (`7.4 ms`, `0 MB` VRAM) retrieve-only; **`385 MiB`** full 4-way (`199 MB` disk) |
 | **Natural-Prose Bi-Temporal (24 cases, zero ISO tags)** | Raw Large: `50.0%` | **`100.0%`** (0% FA) | Superseding vs concurrent conflict |
 | **`Torture-350` (failure-discovery set, 35 domains)** | Pre-fix: `226/350 (64.6%)` | **`308 / 350 (88.0%)`** | False `Both` cut by **91.4%** |
 | **`Torture-Holdout-60` (same-author fresh entities)** | Pre-fix: `16/60 (26.7%)` | **`54 / 60 (90.0%)`** | Zero regression across all 512 external cases |
 
 ### 3. Honest Known Ceilings (Where Dynagram Is *Not* Magic)
-- **Memory footprint (`~1.25 GB` RAM floor for `fast`):** FP32 ONNX DeBERTa-v3-base is required today because INT8 quantization collapses DeBERTa's disentangled attention. Selective FP16/FP32 mixed precision and 1-bit binary vector tables are targeted for `v0.7.0`.
-- **Subtle single-passage `No` recall on clean Wikipedia splits:** `37.5%–62.5%` on `G11–G14` (small DeBERTa NLI models remain conservative on subtle entity/qualifier swaps without explicit negation).
-- **English-only default retriever (`all-MiniLM-L6-v2`):** Cross-lingual retrieval (e.g. German/French/Bengali docs) requires swapping in a multilingual embedding ONNX model.
+- **Out-of-the-box vs optimized RAM:** Default ONNX Runtime arena tuning cuts unoptimized FP32 `fast` from `~1,245 MiB` → `~617 MiB` automatically; running `pip install "dynagram[optimize]" && dgram optimize --arm fast` drops it further to **`~277–284 MiB` RSS / `119 MB` disk** with zero training.
+- **Subtle single-passage `No` recall on clean Wikipedia splits:** `37.5%–68.8%` across `G11–G16` (small DeBERTa NLI models remain conservative on subtle entity/qualifier swaps without explicit negation).
+- **Native Bangla support (`--lang bn` / `--arm bn_fast`):** Ships with pruned `Xenova/multilingual-e5-small` (`37.2 MB`), lazy `mmarco-mMiniLMv2` (`37.8 MB`), and `mDeBERTa-v3-base-xnli-multilingual-nli-2mil7` (`123.7 MB`, `44,032` Bangla+EN vocab), plus NFC + Bengali ZWJ (`র‍্যাব`) preservation, `০–৯` ↔ `0–9` cross-script FTS5 matching, Bangla polar/Wh query routing, and Bangla bi-temporal dates. Models download on demand only when `--lang bn` / `bn_fast` is requested. Note: standalone Bangla 4-way verification has been tested on our internal 2,025-passage suite (`20/20`), not yet on an external blind Bangla NLI benchmark.
 - **Free-form arithmetic & numeric intervals:** Multi-step calculations (`60 kg × 10 mg/kg = 600 mg`), date arithmetic (`2023 + 2 years = 2025`), and open-world geography (`Ohio ∈ US states`) remain outside a 184M-param NLI encoder.
 
 ---
@@ -189,7 +216,7 @@ If you use Dynagram or the `.dgram` cartridge format in research or software, pl
 @software{rahinuzzaman_2026_dynagram,
   author  = {Sheikh Rahinuzzaman},
   title   = {Dynagram (.dgram): Local, Zero-Context-Rot, Hot-Swappable Knowledge Cartridges},
-  version = {0.6.0},
+  version = {0.6.1},
   year    = {2026},
   doi     = {10.5281/zenodo.25582616},
   url     = {https://github.com/Mepecapt/dgram}

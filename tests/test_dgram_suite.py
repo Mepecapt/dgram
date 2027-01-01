@@ -217,6 +217,139 @@ class TestDynagramPackage(unittest.TestCase):
         self.assertEqual(cli_main(["info", str(self.dgram_path), "--json"]), 0)
         self.assertEqual(cli_main(["search", str(self.dgram_path), "Velorixin", "-k", "2"]), 0)
 
+    def test_09_dgram_v2_clusters_live_append_and_bangla_nfc(self):
+        items = [
+            {"text": f"Background server telemetry #{i}: shard-{i} latency 12 ms.", "source": f"log_{i}"}
+            for i in range(1, 81)
+        ]
+        items.append({"text": "Project Kestrel uses Graphene-7 shielding rated to 900 K.", "source": "spec"})
+        items.append({"text": "ঢাকা বাংলাদেশের রাজধানী এবং প্রধান অর্থনৈতিক কেন্দ্র।", "source": "bn_wiki"})
+        v2_path = self.tmp / "clustered_v2.dgram"
+        with Dgram.build(items, v2_path, engine=self.engine, lang="bn", pack_clusters=True) as kb:
+            info = kb.info()
+            self.assertEqual(info["meta"].get("schema_version"), "dgram_v2")
+            self.assertTrue(kb._has_vector_clusters())
+            self.assertIsNone(kb._emb_mat)  # Full matrix NOT loaded in RAM!
+
+            # 1. Verify cluster-streamed query works
+            res = kb.ask(self.engine, "Project Kestrel uses Graphene-7 shielding rated to 900 K.")
+            self.assertEqual(res["answer"], "Yes", f"Cluster-streamed Yes failed: {res}")
+
+            # 2. Verify live append into already-clustered .dgram v2 works seamlessly via unclustered_ids buffer
+            kb.add_passages([{"text": "Nova-99 satellite launched in April 2026 from Kourou.", "source": "live"}], self.engine.retriever)
+            res2 = kb.ask(self.engine, "Nova-99 satellite launched in April 2026 from Kourou.")
+            self.assertEqual(res2["answer"], "Yes", f"Live append on clustered v2 failed: {res2}")
+
+            # 3. Verify retrieve_context (zero-NLI LLM grounding) & Bangla FTS match
+            ctx = kb.retrieve_context(self.engine.retriever, "ঢাকা রাজধানী", k=3)
+            self.assertTrue(any("ঢাকা" in c["text"] for c in ctx), f"Bangla FTS/retrieve_context missed: {ctx}")
+
+            # 4. Verify audit() works cleanly on clustered .dgram v2
+            rep = kb.audit(self.engine)
+            self.assertEqual(rep["passages"], 83)
+
+        # 5. Verify `dgram pack` CLI works cleanly
+        self.assertEqual(cli_main(["pack", str(v2_path), "--clusters", "10", "--json"]), 0)
+
+    def test_10_docx_ingestion_exact_id_boost_and_llm_retrieve_context(self):
+        import zipfile
+        from dynagram.ingest import load_file
+
+        # 1. Build a genuine minimal .docx with Heading + Paragraph + Table (zero extra deps!)
+        docx_path = self.tmp / "formulary.docx"
+        doc_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Cardiology Policy</w:t></w:r></w:p>'
+            '<w:p><w:r><w:t>Protocol VX-402 mandates daily ECG monitoring for 72 hours.</w:t></w:r></w:p>'
+            '<w:tbl>'
+            '<w:tr><w:tc><w:p><w:r><w:t>Invoice</w:t></w:r></w:p></w:tc>'
+            '<w:tc><w:p><w:r><w:t>Status</w:t></w:r></w:p></w:tc>'
+            '<w:tc><w:p><w:r><w:t>Amount</w:t></w:r></w:p></w:tc></w:tr>'
+            '<w:tr><w:tc><w:p><w:r><w:t>#1042</w:t></w:r></w:p></w:tc>'
+            '<w:tc><w:p><w:r><w:t>Paid</w:t></w:r></w:p></w:tc>'
+            '<w:tc><w:p><w:r><w:t>$4,500</w:t></w:r></w:p></w:tc></w:tr>'
+            '</w:tbl></w:body></w:document>'
+        )
+        with zipfile.ZipFile(docx_path, "w") as zf:
+            zf.writestr("word/document.xml", doc_xml)
+
+        loaded = load_file(docx_path)
+        self.assertEqual(len(loaded), 2, f"Expected 2 passages from .docx, got: {loaded}")
+        self.assertIn("Cardiology Policy", loaded[0]["text"])
+        self.assertIn("TableRow (#1042, Paid)", loaded[1]["text"])
+
+        # 2. Verify retrieve_context() strips inactive comments, filters superseded older revisions & builds [MEMORY]
+        items = loaded + [
+            {"text": "# LEGACY_API_KEY=disabled_old_key", "source": "env"},
+            {"text": "[2024-01-10] Protocol VX-402 required 24 hours of ECG monitoring.", "source": "old_policy"},
+            {"text": "[2026-03-15] Protocol VX-402 mandates daily ECG monitoring for 72 hours.", "source": "new_policy"},
+        ]
+        kb_path = self.tmp / "docx_ctx.dgram"
+        with Dgram.build(items, kb_path, engine=self.engine) as kb:
+            res = kb.ask(self.engine, "Invoice #1042 has status Paid.")
+            self.assertEqual(res["answer"], "Yes", f".docx table verification failed: {res}")
+
+            ctx = kb.retrieve_context(
+                self.engine.retriever,
+                "Protocol VX-402 ECG monitoring hours",
+                k=3,
+                token_budget=500,
+                filter_inactive=True,
+                filter_superseded=True,
+                format_prompt=True,
+            )
+            self.assertIn("[MEMORY]", ctx["context_block"])
+            self.assertIn("72 hours", ctx["context_block"])
+            self.assertNotIn("24 hours", ctx["context_block"], f"Superseded 2024 memo not filtered: {ctx}")
+            self.assertNotIn("INACTIVE_COMMENT", ctx["context_block"])
+
+    def test_11_bangla_pipeline_zwj_digits_routing_and_verifier(self):
+        from dynagram import HybridAntiRotRetriever, route_query
+        from dynagram.ingest import normalize_unicode_and_noise
+
+        # 1. ZWJ preserved inside Bengali conjuncts (র‍্যাব), stray ZWJ stripped outside Bengali
+        self.assertIn("র\u200d্যাব", normalize_unicode_and_noise("র\u200d্যাব এবং \u200bটাকা"))
+        self.assertNotIn("\u200b", normalize_unicode_and_noise("র\u200d্যাব এবং \u200bটাকা"))
+
+        # 2. Bangla query routing (Wh-question -> open_qa; polar কি -> claim)
+        self.assertEqual(route_query("পদ্মা সেতুর দৈর্ঘ্য কত?")["intent"], "open_qa")
+        r_pol = route_query("সুন্দরবন কি বিশ্বের বৃহত্তম ম্যানগ্রোভ বন?")
+        self.assertEqual(r_pol["intent"], "claim")
+        self.assertNotIn("কি", r_pol["claim"].split())
+
+        # 3. Structured Bangla JSON array ingestion + Bangla<->ASCII digit FTS + bi-temporal supersession
+        bn_json = self.tmp / "bn_docs.json"
+        bn_json.write_text(
+            json.dumps([
+                {"title": "ঢাকা", "source": "bnwiki", "timestamp": "2025-05-01", "text": "ঢাকা বাংলাদেশের রাজধানী এবং বুড়িগঙ্গা নদীর তীরে অবস্থিত।"},
+                {"title": "নিরাপত্তা", "source": "bd_gov", "timestamp": "2025-08-01", "text": "বাংলাদেশে পুলিশ ও র\u200d্যাব যৌথভাবে মাদকবিরোধী অভিযান চালায়।"},
+                {"title": "ব্যাংক হার", "source": "bb_2026", "timestamp": "2026-02-01", "text": "2026 সালের প্রতিবেদন অনুযায়ী নীতি সুদের হার ১০ শতাংশ।"},
+                {"title": "পাসপোর্ট পুরোনো", "source": "dip", "timestamp": "2024-01-15", "text": "২০২৪ সালের নিয়ম অনুযায়ী সাধারণ ই-পাসপোর্ট ফি ৪০২৫ টাকা।"},
+                {"title": "পাসপোর্ট সংশোধনী", "source": "dip", "timestamp": "2026-02-20", "text": "২০২৬ সালের সংশোধিত নীতিমালা অনুযায়ী সাধারণ ই-পাসপোর্ট ফি বর্তমানে ৪৬০০ টাকা।"},
+            ], ensure_ascii=False),
+            encoding="utf-8",
+        )
+        bn_ret = HybridAntiRotRetriever(profile="bn", intra_threads=4)
+        bn_path = self.tmp / "bangla_test.dgram"
+        with Dgram.build(bn_json, bn_path, retriever=bn_ret, lang="bn", pack_clusters=True) as kb:
+            self.assertEqual(kb.lang, "bn")
+            # Cross-script numeral retrieval: Bangla query "২০২৬" matches ASCII "2026" passage
+            ctx_num = kb.retrieve_context(bn_ret, "২০২৬ সালে নীতি সুদের হার কত?", k=3, use_cross=False, format_prompt=True)
+            self.assertIn("১০ শতাংশ", ctx_num["context_block"])
+            # Supersession filtering: 2026 (4600) kept, 2024 (4025) filtered out
+            ctx_sup = kb.retrieve_context(bn_ret, "বর্তমানে সাধারণ ই-পাসপোর্ট ফি কত টাকা?", k=3, use_cross=False, format_prompt=True)
+            self.assertIn("৪৬০০", ctx_sup["context_block"])
+            self.assertNotIn("৪০২৫", ctx_sup["context_block"])
+
+            # Live Bangla 4-way verification with bn_fast_opt
+            bn_eng = DynagramEngine("bn", intra_threads=4)
+            self.assertEqual(kb.ask(bn_eng, "ঢাকা বাংলাদেশের রাজধানী।")["answer"], "Yes")
+            self.assertEqual(kb.ask(bn_eng, "চট্টগ্রাম বাংলাদেশের রাজধানী।")["answer"], "No")
+            self.assertEqual(kb.ask(bn_eng, "বর্তমানে সাধারণ ই-পাসপোর্ট ফি ৪৬০০ টাকা।")["answer"], "Yes")
+            self.assertEqual(kb.ask(bn_eng, "বর্তমানে সাধারণ ই-পাসপোর্ট ফি ৪০২৫ টাকা।")["answer"], "No")
+            self.assertEqual(kb.ask(bn_eng, "মঙ্গল গ্রহে প্রথম শহর তৈরি হয়েছে।")["answer"], "Unknown")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

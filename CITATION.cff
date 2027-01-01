@@ -2,8 +2,8 @@ cff-version: 1.2.0
 title: "Dynagram (.dgram): Local, Zero-Context-Rot, Hot-Swappable Knowledge Cartridges"
 message: "If you use Dynagram or the .dgram cartridge format in your research or software, please cite it using this metadata."
 type: software
-version: "0.6.0"
-date-released: "2026-12-24"
+version: "0.6.1"
+date-released: "2026-12-31"
 doi: 10.5281/zenodo.25582616
 license: Apache-2.0
 repository-code: "https://github.com/Mepecapt/dgram"
